@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense Tracker - Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-slate-100 min-h-screen text-slate-800">
+
+  <!-- In-Page Toast Container -->
+  <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2.5 pointer-events-none"></div>
+
+  <!-- In-Page Confirmation Modal -->
+  <div id="customModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white border border-slate-200 rounded-xl shadow-xl max-w-md w-full p-6">
+      <h3 id="modalTitle" class="text-lg font-semibold text-slate-900">Confirm Action</h3>
+      <p id="modalMessage" class="text-sm text-slate-600 mt-2">Are you sure?</p>
+      <div class="flex justify-end gap-3 mt-6">
+        <button id="modalCancelBtn" type="button"
+          class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition cursor-pointer">
+          Cancel
+        </button>
+        <button id="modalConfirmBtn" type="button"
+          class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm transition cursor-pointer">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="max-w-7xl mx-auto px-4 py-8">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6 gap-4">
+      <div>
+        <h1 class="text-3xl font-bold text-slate-900">Personal Expense &amp; Budget Tracker</h1>
+        <p class="text-sm text-slate-500 mt-1">Local SQLite Dashboard • Currency: INR (₹)</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" onclick="handleRefreshClick(this)"
+          class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition cursor-pointer self-start sm:self-auto">
+          <svg class="w-4 h-4 refresh-spin transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Refresh Data</span>
+        </button>
+        <button type="button" onclick="handleResetAllToZero()"
+          class="inline-flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium rounded-lg shadow-sm transition cursor-pointer self-start sm:self-auto">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+          </svg>
+          <span>Reset All to Zero</span>
+        </button>
+
+    <!-- Reset All to Zero Modal -->
+    <div id="resetConfirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+      <div class="bg-white border border-slate-200 rounded-xl shadow-xl max-w-md w-full p-6">
+        <h3 class="text-lg font-semibold text-rose-600">Reset Everything to Zero</h3>
+        <p class="text-sm text-slate-600 mt-2">This will permanently delete all expenses and reset every budget category to ₹0. This action cannot be undone.</p>
+        <div class="flex justify-end gap-3 mt-6">
+          <button id="resetModalCancelBtn" type="button"
+            class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition cursor-pointer">
+            Cancel
+          </button>
+          <button id="resetModalConfirmBtn" type="button"
+            class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium shadow-sm transition cursor-pointer">
+            Yes, Reset Everything
+          </button>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <!-- Monthly Income & Budget Allocation Bar -->
+    <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200 mb-6">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <label for="monthlyIncomeInput" class="text-sm font-semibold text-slate-800 whitespace-nowrap">
+            Monthly Income / Total Pool (₹):
+          </label>
+          <div class="flex items-center gap-2">
+            <input type="number" id="monthlyIncomeInput" min="0" step="500" placeholder="e.g. 60000"
+              class="w-44 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" onclick="saveMonthlyIncome()"
+              class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm transition cursor-pointer">
+              Set Income
+            </button>
+            <button type="button" onclick="autoDistributeIncome()"
+              class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition cursor-pointer"
+              title="Automatically split your Monthly Income across all categories">
+              Auto-Budget All
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+          <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+            <span class="text-slate-500">Allocated to Budgets:</span>
+            <span id="incomeAllocatedText" class="font-bold text-slate-900 ml-1">₹0</span>
+          </div>
+          <div class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200">
+            <span class="text-emerald-700">Unallocated / Savings:</span>
+            <span id="incomeUnallocatedText" class="font-bold text-emerald-700 ml-1">₹0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Budget Allocation Progress Bar -->
+      <div class="mt-5 border-t border-slate-100 pt-4">
+        <div class="flex items-center justify-between text-sm mb-2">
+          <span class="text-slate-600 font-medium">Budget Allocation Progress</span>
+          <span id="allocationProgressText" class="font-semibold text-slate-900">₹0 budgeted • ₹0 left unallocated (0%)</span>
+        </div>
+        <div class="relative w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+          <div id="incomeAllocationBar" class="h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Spent (This Month)</p>
+        <p id="cardTotalSpent" class="text-2xl font-bold text-slate-900 mt-2">₹0</p>
+        <p id="cardIncomeSubtext" class="text-xs text-slate-400 mt-1">Out of ₹0 income</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Remaining Budget</p>
+        <p id="cardRemaining" class="text-2xl font-bold text-emerald-600 mt-2">₹0</p>
+        <p id="cardBudgetTotalSubtext" class="text-xs text-slate-400 mt-1">Total budget: ₹0</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Daily Safe-to-Spend</p>
+        <p id="cardDailySafe" class="text-2xl font-bold text-indigo-600 mt-2">₹0</p>
+        <p class="text-xs text-slate-400 mt-1">Based on remaining days</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Budget Utilization</p>
+        <p id="cardUtilization" class="text-2xl font-bold text-slate-900 mt-2">0%</p>
+        <p id="cardIncomeUtilSubtext" class="text-xs text-slate-400 mt-1">0% of income spent</p>
+      </div>
+    </div>
+
+    <!-- Controls Section: Add Expense Form + Category Budgets (Placed ABOVE Charts) -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+      <!-- Add Expense Form -->
+      <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-200 h-fit">
+        <h2 class="text-lg font-semibold text-slate-800 mb-4">Add New Expense</h2>
+        <form id="addExpenseForm" onsubmit="handleAddExpense(event)" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Amount (₹)</label>
+            <input type="number" id="expAmount" step="0.01" min="0.01" required placeholder="e.g. 450"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Category</label>
+            <select id="expCategory" required
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="Food & Dining">Food &amp; Dining</option>
+              <option value="Transport">Transport</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Bills & Utilities">Bills &amp; Utilities</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Health & Fitness">Health &amp; Fitness</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Description</label>
+            <input type="text" id="expDescription" placeholder="e.g. Lunch, Uber, Groceries"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Payment Mode</label>
+            <select id="expPaymentMode"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="UPI">UPI</option>
+              <option value="Card">Card</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Date</label>
+            <input type="date" id="expDate" required
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <button type="submit"
+            class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-lg shadow-sm transition cursor-pointer">
+            + Add Expense
+          </button>
+        </form>
+      </div>
+
+      <!-- Category Budgets -->
+      <div class="lg:col-span-2 bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-semibold text-slate-800">Monthly Category Budgets</h2>
+          <span class="text-xs text-slate-400">Edit limits &amp; click Save</span>
+        </div>
+        <div id="budgetsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <p class="text-sm text-slate-400">Loading budgets...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts Section (Now Placed BELOW Controls) -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-semibold text-slate-800">Spending by Category</h2>
+          <span id="pieChartHint" class="text-xs text-slate-400"></span>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="categoryPieChart"></canvas>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-semibold text-slate-800">Budget vs. Actual Spending</h2>
+          <span class="text-xs text-slate-400">INR (₹)</span>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="budgetBarChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Expenses Table -->
+    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-semibold text-slate-800">Recent Expenses</h2>
+        <button type="button" onclick="handleRefreshClick(this)"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg shadow-sm transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 refresh-spin transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Refresh Data</span>
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-xs font-semibold uppercase text-slate-400">
+              <th class="py-3 px-3">Date</th>
+              <th class="py-3 px-3">Description</th>
+              <th class="py-3 px-3">Category</th>
+              <th class="py-3 px-3">Mode</th>
+              <th class="py-3 px-3 text-right">Amount</th>
+              <th class="py-3 px-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="expensesTableBody" class="divide-y divide-slate-100 text-sm">
+            <tr><td colspan="6" class="py-6 text-center text-slate-400">Loading expenses...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let pieChartInstance = null;
+    let barChartInstance = null;
+    let latestBudgets = [];
+    let latestExpenses = [];
+
+    function formatINR(num) {
+      const val = Number(num) || 0;
+      return '₹' + val.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+
+    function setTodayDate() {
+      const dateInput = document.getElementById('expDate');
+      if (dateInput && !dateInput.value) {
+        dateInput.value = new Date().toISOString().split('T')[0];
+      }
+    }
+
+    // Monthly Income Helpers (saved locally so you can budget against your total pool)
+    function getMonthlyIncome() {
+      return Number(localStorage.getItem('monthly_income_inr')) || 0;
+    }
+
+    function saveMonthlyIncome() {
+      const val = parseFloat(document.getElementById('monthlyIncomeInput').value);
+      if (isNaN(val) || val < 0) {
+        showToast('Enter a valid monthly income amount', 'error');
+        return;
+      }
+      localStorage.setItem('monthly_income_inr', String(val));
+      showToast(`Monthly income set to ${formatINR(val)}`, 'success');
+      updateIncomeSummaryUI();
+    }
+
+function updateIncomeSummaryUI() {
+  const income = getMonthlyIncome();
+  const inputEl = document.getElementById('monthlyIncomeInput');
+  if (inputEl && document.activeElement !== inputEl && income > 0) {
+    inputEl.value = income;
+  }
+
+  const totalAllocated = latestBudgets.reduce((acc, b) => acc + (Number(b.monthly_limit ?? b.limit ?? 0)), 0);
+  const totalSpent = latestExpenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  const unallocated = income - totalAllocated;
+
+  document.getElementById('incomeAllocatedText').textContent = formatINR(totalAllocated);
+  const unallocEl = document.getElementById('incomeUnallocatedText');
+  unallocEl.textContent = formatINR(unallocated);
+  unallocEl.className = unallocated < 0
+    ? 'font-bold text-rose-600 ml-1'
+    : 'font-bold text-emerald-700 ml-1';
+
+  // Update Budget Allocation Progress Bar & Text
+  const pct = income > 0 ? Math.min(100, (totalAllocated / income) * 100) : 0;
+  const barEl = document.getElementById('incomeAllocationBar') || document.querySelector('#incomeAllocationBar, .bg-emerald-500.h-2\\.5, .bg-indigo-600.h-2\\.5');
+  if (barEl) {
+    barEl.style.width = `${pct}%`;
+    barEl.className = unallocated < 0
+      ? 'bg-rose-500 h-2.5 rounded-full transition-all duration-300'
+      : pct >= 85
+      ? 'bg-amber-500 h-2.5 rounded-full transition-all duration-300'
+      : 'bg-emerald-500 h-2.5 rounded-full transition-all duration-300';
+  }
+
+  // Update right-side label next to "Budget Allocation Progress"
+  const progressTextEl = document.getElementById('incomeAllocationText') || Array.from(document.querySelectorAll('span, p')).find(el => el.textContent.includes('left unallocated'));
+  if (progressTextEl) {
+    progressTextEl.textContent = unallocated < 0
+      ? `${formatINR(totalAllocated)} budgeted • Over-allocated by ${formatINR(Math.abs(unallocated))}`
+      : `${formatINR(totalAllocated)} budgeted • ${formatINR(unallocated)} left unallocated (${pct.toFixed(0)}%)`;
+  }
+
+  document.getElementById('cardIncomeSubtext').textContent = income > 0
+    ? `Out of ${formatINR(income)} income`
+    : 'Set your income above';
+  document.getElementById('cardBudgetTotalSubtext').textContent = `Total budget: ${formatINR(totalAllocated)}`;
+
+  const incomeUtil = income > 0 ? ((totalSpent / income) * 100).toFixed(1) : '0.0';
+  document.getElementById('cardIncomeUtilSubtext').textContent = `${incomeUtil}% of income spent`;
+}
+
+    async function autoDistributeIncome() {
+      const income = parseFloat(document.getElementById('monthlyIncomeInput').value) || getMonthlyIncome();
+      if (income <= 0) {
+        showToast('Enter your Monthly Income first before auto-budgeting', 'error');
+        return;
+      }
+      if (!latestBudgets.length) return;
+
+      localStorage.setItem('monthly_income_inr', String(income));
+
+      // Practical Indian household/personal budget weights
+      const weights = {
+        'Food & Dining': 0.25,
+        'Bills & Utilities': 0.20,
+        'Shopping': 0.15,
+        'Transport': 0.12,
+        'Health & Fitness': 0.10,
+        'Entertainment': 0.10,
+        'Other': 0.08
+      };
+
+      const confirmed = await showConfirmModal({
+        title: 'Auto-Budget Monthly Income',
+        message: `Distribute ${formatINR(income)} across your ${latestBudgets.length} categories using recommended percentages?`,
+        confirmText: 'Apply Budgets'
+      });
+      if (!confirmed) return;
+
+      let updatedCount = 0;
+      for (const b of latestBudgets) {
+        const name = b.category_name || b.category || b.name;
+        const share = weights[name] ?? (1 / latestBudgets.length);
+        const allocated = Math.round((income * share) / 100) * 100;
+        const ok = await sendBudgetUpdateRequest(name, allocated, true);
+        if (ok) updatedCount++;
+      }
+
+      if (updatedCount > 0) {
+        showToast(`Distributed ${formatINR(income)} across ${updatedCount} categories`, 'success');
+        await fetchAllData(true);
+      } else {
+        showToast('Could not update category budgets on backend', 'error');
+      }
+    }
+
+    // Light-themed in-page toast notification
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const styles = {
+        success: 'bg-white border-emerald-200 text-emerald-800',
+        error: 'bg-white border-rose-200 text-rose-800',
+        info: 'bg-white border-indigo-200 text-indigo-800'
+      };
+      const dotColor = type === 'error' ? 'bg-rose-500' : type === 'info' ? 'bg-indigo-600' : 'bg-emerald-500';
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-sm font-medium transition-all duration-300 translate-x-4 opacity-0 ${styles[type] || styles.info}`;
+      toast.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span><span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => toast.classList.remove('translate-x-4', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('translate-x-4', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // Light-themed confirmation modal
+    function showConfirmModal({ title, message, confirmText = 'Confirm', isDanger = false }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('customModal');
+        const titleEl = document.getElementById('modalTitle');
+        const msgEl = document.getElementById('modalMessage');
+        const confirmBtn = document.getElementById('modalConfirmBtn');
+        const cancelBtn = document.getElementById('modalCancelBtn');
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        confirmBtn.textContent = confirmText;
+        confirmBtn.className = isDanger
+          ? 'px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium shadow-sm transition cursor-pointer'
+          : 'px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm transition cursor-pointer';
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          confirmBtn.removeEventListener('click', onConfirm);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve(result);
+        };
+
+        const onConfirm = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+
+        confirmBtn.addEventListener('click', onConfirm);
+        cancelBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    async function handleRefreshClick(btn) {
+      const icon = btn ? btn.querySelector('.refresh-spin') : null;
+      if (icon) icon.classList.add('rotate-180');
+      if (btn) btn.disabled = true;
+
+      try {
+        await fetchAllData(true);
+        showToast('Data refreshed successfully', 'info');
+      } catch (err) {
+        showToast('Failed to refresh data: ' + err.message, 'error');
+      } finally {
+        setTimeout(() => {
+          if (icon) icon.classList.remove('rotate-180');
+          if (btn) btn.disabled = false;
+        }, 350);
+      }
+    }
+
+    async function handleAddExpense(event) {
+      event.preventDefault();
+      const payload = {
+        amount: parseFloat(document.getElementById('expAmount').value),
+        category_name: document.getElementById('expCategory').value,
+        description: document.getElementById('expDescription').value.trim() || 'Expense',
+        payment_mode: document.getElementById('expPaymentMode').value,
+        date: document.getElementById('expDate').value
+      };
+
+      try {
+        const res = await fetch('/api/expenses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const detail = Array.isArray(data.detail)
+            ? data.detail.map(e => `${e.loc.join('.')}: ${e.msg}`).join(', ')
+            : (data.detail || 'Failed to add expense');
+          showToast(detail, 'error');
+          return;
+        }
+        document.getElementById('expAmount').value = '';
+        document.getElementById('expDescription').value = '';
+        showToast(`Added ${formatINR(payload.amount)} under ${payload.category_name}`, 'success');
+        await fetchAllData(true);
+      } catch (err) {
+        showToast('Network error: ' + err.message, 'error');
+      }
+    }
+
+    async function deleteExpense(id) {
+      const confirmed = await showConfirmModal({
+        title: 'Delete Expense',
+        message: 'Are you sure you want to delete this expense entry?',
+        confirmText: 'Delete',
+        isDanger: true
+      });
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          showToast('Expense deleted', 'info');
+          await fetchAllData(true);
+        } else {
+          showToast('Could not delete expense', 'error');
+        }
+      } catch (err) {
+        showToast('Delete failed: ' + err.message, 'error');
+      }
+    }
+
+    async function sendBudgetUpdateRequest(categoryName, val, silent = false) {
+      // Backend endpoint spec: POST /api/budgets/{category_name} with body { "budget": float }
+      const payload = { budget: val };
+      const targetUrl = `/api/budgets/${encodeURIComponent(categoryName)}`;
+
+      const res = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      return res.ok;
+    }
+
+    async function saveBudget(categoryName, inputId) {
+      const val = parseFloat(document.getElementById(inputId).value);
+      if (isNaN(val) || val < 0) {
+        showToast('Please enter a valid budget amount', 'error');
+        return;
+      }
+      const ok = await sendBudgetUpdateRequest(categoryName, val, false);
+      if (ok) {
+        showToast(`${categoryName} budget saved (${formatINR(val)})`, 'success');
+        await fetchAllData(true);
+      } else {
+        showToast('Could not save budget — check backend budget route', 'error');
+      }
+    }
+
+    async function fetchAllData(bustCache = false) {
+      const q = bustCache ? `?_t=${Date.now()}` : '';
+      await Promise.all([
+        loadSummary(q),
+        loadBudgets(q),
+        loadExpenses(q)
+      ]);
+      renderChartsFromLiveData();
+      updateIncomeSummaryUI();
+    }
+
+    async function loadSummary(q = '') {
+      const res = await fetch('/api/summary' + q, { cache: 'no-store' });
+      if (!res.ok) return;
+      const s = await res.json();
+      document.getElementById('cardTotalSpent').textContent = formatINR(s.total_spent ?? s.spent ?? 0);
+      document.getElementById('cardRemaining').textContent = formatINR(s.remaining_balance ?? s.remaining ?? 0);
+      document.getElementById('cardDailySafe').textContent = formatINR(s.daily_safe_to_spend ?? s.daily_allowance ?? 0);
+      const util = s.budget_utilization ?? s.utilization_percentage ?? 0;
+      document.getElementById('cardUtilization').textContent = `${Number(util).toFixed(1)}%`;
+    }
+
+    async function loadBudgets(q = '') {
+      const res = await fetch('/api/budgets' + q, { cache: 'no-store' });
+      if (!res.ok) return;
+      const budgets = await res.json();
+      latestBudgets = Array.isArray(budgets) ? budgets : [];
+
+      const container = document.getElementById('budgetsContainer');
+      const catSelect = document.getElementById('expCategory');
+
+      if (latestBudgets.length > 0) {
+        const currentSelected = catSelect.value;
+        catSelect.innerHTML = latestBudgets.map(b => {
+          const name = b.category_name || b.category || b.name;
+          return `<option value="${name}">${name}</option>`;
+        }).join('');
+        if (currentSelected) catSelect.value = currentSelected;
+
+        container.innerHTML = latestBudgets.map((b, idx) => {
+          const name = b.category_name || b.category || b.name;
+          const limit = Number(b.monthly_limit ?? b.limit ?? 0);
+          const spent = Number(b.spent ?? b.total_spent ?? 0);
+          const pct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0;
+          const barColor = pct >= 100 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-emerald-500';
+          const inputId = `budget_input_${idx}`;
+          return `
+            <div class="p-4 rounded-lg border border-slate-200 bg-slate-50">
+              <div class="flex justify-between items-center mb-1">
+                <span class="font-semibold text-sm text-slate-800">${name}</span>
+                <span class="text-xs text-slate-500">${formatINR(spent)} / ${formatINR(limit)}</span>
+              </div>
+              <div class="w-full bg-slate-200 rounded-full h-2 mb-3">
+                <div class="${barColor} h-2 rounded-full" style="width: ${pct}%"></div>
+              </div>
+              <div class="flex gap-2">
+                <input type="number" id="${inputId}" value="${limit}" step="100" min="0"
+                  class="w-full rounded border border-slate-300 px-2.5 py-1 text-xs bg-white" />
+                <button type="button" onclick="saveBudget('${name.replace(/'/g, "\\'")}', '${inputId}')"
+                  class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded cursor-pointer">
+                  Save
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    async function loadExpenses(q = '') {
+      const res = await fetch('/api/expenses' + q, { cache: 'no-store' });
+      if (!res.ok) return;
+      const expenses = await res.json();
+      latestExpenses = Array.isArray(expenses) ? expenses : [];
+
+      const tbody = document.getElementById('expensesTableBody');
+      if (latestExpenses.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">No expenses logged yet. Add your first one above!</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = latestExpenses.map(exp => {
+        const cat = exp.category_name || exp.category || 'Other';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-3 text-slate-600">${exp.date || ''}</td>
+            <td class="py-3 px-3 font-medium text-slate-800">${exp.description || '-'}</td>
+            <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-xs bg-indigo-50 text-indigo-700 font-medium">${cat}</span></td>
+            <td class="py-3 px-3 text-slate-500">${exp.payment_mode || 'UPI'}</td>
+            <td class="py-3 px-3 text-right font-semibold text-slate-900">${formatINR(exp.amount)}</td>
+            <td class="py-3 px-3 text-right">
+              <button type="button" onclick="deleteExpense(${exp.id})" class="text-xs text-rose-600 hover:underline font-medium cursor-pointer">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Builds both charts reliably from live budgets + expenses (never stays blank)
+    function renderChartsFromLiveData() {
+      const categories = latestBudgets.length > 0
+        ? latestBudgets.map(b => b.category_name || b.category || b.name)
+        : ['Food & Dining', 'Transport', 'Shopping', 'Bills & Utilities', 'Entertainment', 'Health & Fitness', 'Other'];
+
+      // Sum spent per category directly from expenses (fallback to budget.spent)
+      const spentMap = {};
+      categories.forEach(c => spentMap[c] = 0);
+      latestExpenses.forEach(exp => {
+        const cat = exp.category_name || exp.category || 'Other';
+        spentMap[cat] = (spentMap[cat] || 0) + (Number(exp.amount) || 0);
+      });
+
+      const spentData = categories.map((c, idx) => {
+        const fromExp = spentMap[c] || 0;
+        const fromBudget = latestBudgets[idx] ? Number(latestBudgets[idx].spent ?? latestBudgets[idx].total_spent ?? 0) : 0;
+        return Math.max(fromExp, fromBudget);
+      });
+
+      const budgetData = categories.map((c, idx) => {
+        return latestBudgets[idx] ? Number(latestBudgets[idx].monthly_limit ?? latestBudgets[idx].limit ?? 0) : 0;
+      });
+
+      const totalSpentSum = spentData.reduce((a, b) => a + b, 0);
+      const pieHint = document.getElementById('pieChartHint');
+
+      // 1. Doughnut Chart (shows budget allocation ring if ₹0 spent yet so canvas is never blank)
+      const pieCtx = document.getElementById('categoryPieChart').getContext('2d');
+      if (pieChartInstance) pieChartInstance.destroy();
+
+      if (totalSpentSum > 0) {
+        pieHint.textContent = 'Actual expenses';
+        pieChartInstance = new Chart(pieCtx, {
+          type: 'doughnut',
+          data: {
+            labels: categories,
+            datasets: [{
+              data: spentData,
+              backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#64748b']
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      } else {
+        pieHint.textContent = 'Showing budget split (₹0 spent yet)';
+        pieChartInstance = new Chart(pieCtx, {
+          type: 'doughnut',
+          data: {
+            labels: categories,
+            datasets: [{
+              data: budgetData.some(v => v > 0) ? budgetData : categories.map(() => 1),
+              backgroundColor: ['#c7d2fe', '#a7f3d0', '#fde68a', '#fecaca', '#ddd6fe', '#a5f3fc', '#cbd5e1']
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+
+      // 2. Bar Chart (Budget vs Actual)
+      const barCtx = document.getElementById('budgetBarChart').getContext('2d');
+      if (barChartInstance) barChartInstance.destroy();
+      barChartInstance = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels: categories,
+          datasets: [
+            { label: 'Budget (₹)', data: budgetData, backgroundColor: '#cbd5e1', borderRadius: 4 },
+            { label: 'Spent (₹)', data: spentData, backgroundColor: '#6366f1', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      setTodayDate();
+      fetchAllData(true);
+    });
+    async function handleResetAllToZero() {
+      const confirmed = await showConfirmModal({
+        title: 'Reset Everything to ₹0',
+        message: 'This will permanently delete all logged expenses, set all category budgets to ₹0, and clear your Monthly Income. Continue?',
+        confirmText: 'Reset All',
+        isDanger: true
+      });
+      if (!confirmed) return;
+
+      try {
+        // 1. Delete all expenses
+        const expRes = await fetch('/api/expenses?_t=' + Date.now(), { cache: 'no-store' });
+        if (expRes.ok) {
+          const allExps = await expRes.json();
+          for (const exp of allExps) {
+            await fetch(`/api/expenses/${exp.id}`, { method: 'DELETE' });
+          }
+        }
+
+        // 2. Reset every category budget to 0
+        for (const b of latestBudgets) {
+          const name = b.category_name || b.category || b.name;
+          await sendBudgetUpdateRequest(name, 0, true);
+        }
+
+        // 3. Clear Monthly Income
+        localStorage.removeItem('monthly_income_inr');
+        const incomeInput = document.getElementById('monthlyIncomeInput');
+        if (incomeInput) incomeInput.value = '';
+
+        await fetchAllData(true);
+        showToast('Everything has been reset to ₹0', 'success');
+      } catch (err) {
+        showToast('Reset failed: ' + err.message, 'error');
+      }
+    }
+    const resetAllToZero = handleResetAllToZero;
+  </script>
+</body>
+</html>
